@@ -102,7 +102,7 @@ def load_env() -> None:
     """Same environment as 'Start Ultron.cmd' (keys stay in memory, never logged)."""
     for k, v in {
         "OMNIROUTE_SERVER_HOST": "127.0.0.1",
-        "ULTRON_NUM_CTX": "4096",
+        "ULTRON_NUM_CTX": "8192",
         "ULTRON_NUM_GPU": "999",
         "UV_NO_SYNC": "1",
     }.items():
