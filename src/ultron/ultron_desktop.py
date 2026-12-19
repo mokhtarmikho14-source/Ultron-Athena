@@ -102,7 +102,7 @@ def load_env() -> None:
     """Same environment as 'Start Ultron.cmd' (keys stay in memory, never logged)."""
     for k, v in {
         "OMNIROUTE_SERVER_HOST": "127.0.0.1",
-        "ULTRON_NUM_CTX": "8192",
+        "ULTRON_NUM_CTX": "4096",
         "ULTRON_NUM_GPU": "999",
         "UV_NO_SYNC": "1",
     }.items():
@@ -117,6 +117,11 @@ def load_env() -> None:
                     os.environ[k.strip()] = v.strip()
     except OSError:
         log.warning("No key file at %s", KEYS)
+
+    # The desktop prefers the installed local model; cloud remains the fallback.
+    os.environ.setdefault("OMNIROUTE_LOCAL_FALLBACK", "qwen3:4b")
+    if not os.environ.get("ULTRON_PROVIDER"):
+        os.environ.setdefault("ULTRON_LOCAL_BRAIN", "1")
 
 
 def _port_open(port: int) -> bool:
