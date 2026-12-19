@@ -579,25 +579,67 @@ def _chat_stream(  # -> Generator[str, None, dict]
     own_browser: bool = True,
     model: str = BRAIN_MODEL,
     effort: str | None = None,
+    _allow_local_first: bool = True,
 ):
     """Streamed completion with tools: yields text deltas, returns the full
     message (content + tool_calls). The combo, then the local model, if it fails first."""
-    url, headers, model_id = _endpoint(model)
-    body = {
-        "model": model_id,
-        "messages": messages,
-        "max_tokens": 2000 if effort else 700,  # thinking counts toward the limit
-        "reasoning_effort": effort or os.environ.get("ULTRON_BRAIN_EFFORT", "none"),
-        "temperature": float(
-            os.environ.get("ULTRON_BRAIN_TEMP", "0.2")
-        ),  # steady tool picks
-        "stream": True,
-        "tools": _tools(own_browser),
-    }
-    if headers:  # a provider directly: some reject reasoning_effort
-        body.pop("reasoning_effort")
-        if "api.openai.com" in url:  # OpenAI's GPT-6 models refuse a temperature
-            body.pop("temperature")
+    local_first = (
+        _allow_local_first
+        and os.environ.get("ULTRON_LOCAL_BRAIN", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    if local_first:
+        # Use Ollama's native API: unlike its OpenAI-compatible endpoint, this
+        # accepts options.num_ctx and the explicit think=false switch.
+        import copy
+
+        from ultron.engine.ollama import (
+            _is_control_token_only_args,
+            _ollama_request_options,
+        )
+
+        url = f"{LOCAL_URL}/api/chat"
+        headers = {}
+        model_id = LOCAL_MODEL
+        native_messages = copy.deepcopy(messages)
+        for message in native_messages:
+            for tool_call in message.get("tool_calls", []):
+                function = tool_call.get("function", {})
+                arguments = function.get("arguments")
+                if isinstance(arguments, str):
+                    try:
+                        function["arguments"] = json.loads(arguments)
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+        body = {
+            "model": model_id,
+            "messages": native_messages,
+            "stream": True,
+            "think": False,
+            "options": _ollama_request_options(
+                temperature=float(os.environ.get("ULTRON_BRAIN_TEMP", "0.2")),
+                max_tokens=2000 if effort else 700,
+                kwargs={},
+            ),
+            "tools": _tools(own_browser),
+        }
+    else:
+        url, headers, model_id = _endpoint(model)
+        body = {
+            "model": model_id,
+            "messages": messages,
+            "max_tokens": 2000 if effort else 700,  # thinking counts toward the limit
+            "reasoning_effort": effort or os.environ.get("ULTRON_BRAIN_EFFORT", "none"),
+            "temperature": float(
+                os.environ.get("ULTRON_BRAIN_TEMP", "0.2")
+            ),  # steady tool picks
+            "stream": True,
+            "tools": _tools(own_browser),
+        }
+        if headers:  # a provider directly: some reject reasoning_effort
+            body.pop("reasoning_effort")
+            if "api.openai.com" in url:  # OpenAI's GPT-6 models refuse a temperature
+                body.pop("temperature")
     content, calls, t = "", {}, time.time()
     try:
         with httpx.stream(
@@ -609,46 +651,98 @@ def _chat_stream(  # -> Generator[str, None, dict]
         ) as r:
             r.raise_for_status()
             for line in r.iter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                chunk = json.loads(data)
+                if local_first:
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                else:
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    chunk = json.loads(data)
                 if chunk.get("model") == "keepalive":  # OmniRoute's wait-ping
                     continue
                 if not _BRAIN.get("t") or _BRAIN["t"] != t:  # first chunk
                     _BRAIN.update(
                         t=t,
-                        model=chunk.get("model", ""),
+                        model=chunk.get("model", model_id),
                         ms=int((time.time() - t) * 1000),
                     )
-                choice = (chunk.get("choices") or [{}])[0]
-                delta = choice.get("delta") or choice.get("message") or {}
+                if local_first:
+                    delta = chunk.get("message") or {}
+                else:
+                    choice = (chunk.get("choices") or [{}])[0]
+                    delta = choice.get("delta") or choice.get("message") or {}
                 if delta.get("content"):
                     content += delta["content"]
                     yield delta["content"]
                 for tc in delta.get("tool_calls") or []:
-                    slot = calls.setdefault(
-                        tc.get("index", len(calls)),
-                        {
-                            "id": "",
-                            "type": "function",
-                            "function": {"name": "", "arguments": ""},
-                        },
-                    )
                     fn = tc.get("function") or {}
-                    slot["id"] = tc.get("id") or slot["id"]
-                    slot["function"]["name"] = (
-                        slot["function"]["name"] or fn.get("name") or ""
-                    )
-                    slot["function"]["arguments"] += fn.get("arguments") or ""
+                    if local_first:
+                        raw_args = fn.get("arguments") or {}
+                        if _is_control_token_only_args(raw_args):
+                            logger.warning(
+                                "Dropping Qwen3 control-token tool call %s(%r)",
+                                fn.get("name", ""),
+                                raw_args,
+                            )
+                            continue
+                        index = len(calls)
+                        calls[index] = {
+                            "id": tc.get("id") or f"call_{index}",
+                            "type": "function",
+                            "function": {
+                                "name": fn.get("name") or "",
+                                "arguments": (
+                                    json.dumps(raw_args, ensure_ascii=False)
+                                    if isinstance(raw_args, dict)
+                                    else str(raw_args)
+                                ),
+                            },
+                        }
+                    else:
+                        slot = calls.setdefault(
+                            tc.get("index", len(calls)),
+                            {
+                                "id": "",
+                                "type": "function",
+                                "function": {"name": "", "arguments": ""},
+                            },
+                        )
+                        slot["id"] = tc.get("id") or slot["id"]
+                        slot["function"]["name"] = (
+                            slot["function"]["name"] or fn.get("name") or ""
+                        )
+                        slot["function"]["arguments"] += fn.get("arguments") or ""
+                if local_first and chunk.get("done", False):
+                    break
     except Exception as exc:
         if content or calls:
             raise
+        if local_first:
+            logger.warning(
+                "Local Ollama brain %s failed (%s); trying cloud %s",
+                LOCAL_MODEL,
+                exc,
+                CLOUD_MODEL,
+            )
+            return (
+                yield from _chat_stream(
+                    messages, own_browser, CLOUD_MODEL, effort, _allow_local_first=False
+                )
+            )
         if model != CLOUD_MODEL:
             logger.warning("Brain %s failed (%s); using %s", model, exc, CLOUD_MODEL)
-            return (yield from _chat_stream(messages, own_browser, CLOUD_MODEL, effort))
+            return (
+                yield from _chat_stream(
+                    messages, own_browser, CLOUD_MODEL, effort, _allow_local_first=False
+                )
+            )
         logger.warning(
             "Cloud brain stream failed (%s); using local %s without tools",
             exc,
