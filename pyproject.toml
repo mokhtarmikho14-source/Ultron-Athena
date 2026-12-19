@@ -287,6 +287,9 @@ exclude = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Keep pytest temporary files inside the repository. Some Windows profiles deny
+# pytest access to %LOCALAPPDATA%\\Temp\\pytest-of-<user> (WinError 5).
+addopts = "--basetemp=.pytest-tmp"
 markers = [
     "amd: requires AMD GPU",
     "apple: requires Apple Silicon",
