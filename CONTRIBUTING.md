@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Ultron! This guide covers everyth
 
 ## Why Contribute?
 
-Contributing to Ultron isn't just about code — it's about building the future of on-device AI together. Here's what you get:
+Contributing isn't just about code — it's about building the future of on-device AI together.
 
 ### Paper Acknowledgment
 
@@ -22,7 +22,7 @@ Consistent contributors can grow into project maintainers:
 
 ### Recognition
 
-Contributors are recognized in release notes and on our GitHub repository.
+Contributors are recognized in release notes and on the GitHub repository.
 
 ---
 
@@ -30,14 +30,10 @@ Contributors are recognized in release notes and on our GitHub repository.
 
 ### Good First Contributions
 
-These are great starting points for new contributors:
-
 - Documentation improvements and typo fixes
 - Bug reports with reproducible steps
 - New eval datasets and scorers
 - Test coverage improvements
-
-Look for issues labeled [`good-first-issue`](https://github.com/codeWithNitish01/OpenUltron/labels/good-first-issue).
 
 ### Ideal Contributions
 
@@ -48,18 +44,12 @@ Look for issues labeled [`good-first-issue`](https://github.com/codeWithNitish01
 
 ### Harder to Review
 
-These require more context and review time. **Please open an issue for discussion before starting a PR:**
-
-- New primitives or major extensions to existing ones
-- Large refactors
-- Changes to core abstractions (`BaseAgent`, `InferenceEngine`, etc.)
+For major extensions, large refactors, or changes to core abstractions, open an issue for discussion before starting a PR.
 
 ### May Not Be Accepted
 
-To avoid wasted effort, note that PRs in these categories are unlikely to be merged:
-
 - Changes that break backwards compatibility in the public API
-- Changes that add significant new dependencies without justification
+- Significant new dependencies without justification
 - Changes that add friction to the user experience
 
 ---
@@ -70,80 +60,100 @@ To avoid wasted effort, note that PRs in these categories are unlikely to be mer
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Python | 3.10+ | Required |
-| [uv](https://docs.astral.sh/uv/) | Latest | Package manager |
-| Node.js | 22+ | Only needed for ClaudeCodeAgent and WhatsApp channel |
+| Python | 3.11–3.13 | Supported by pyproject.toml |
+| [uv](https://docs.astral.sh/uv/) | Latest | Python package manager |
+| Node.js | 22+ | Needed for frontend and some integrations |
+| Rust | Stable | Needed only to build the native extension |
 
 ### Setup
 
-```bash
-git clone https://github.com/codeWithNitish01/OpenUltron.git
-cd OpenUltron
+For core development and linting:
+
+```
 uv sync --extra dev
 ```
 
-### Pre-commit Hooks
+For server tests, also install the server dependencies:
 
-We use [pre-commit](https://pre-commit.com/) to run linting and formatting checks before each commit:
-
-```bash
-uv run pre-commit install
+```
+uv sync --extra dev --extra server
 ```
 
-This installs Git hooks that automatically run [Ruff](https://docs.astral.sh/ruff/) on every commit. If the hooks fail, fix the issues and commit again.
+The repository has many optional integrations. Installing only dev does not install every optional provider, channel, browser, desktop, or ML dependency.
+
+---
+
+## Testing
+
+**Choose the test command for your operating system. Do not run the entire unfiltered test tree on Windows.** The test tree includes live/cloud/hub tests and optional integrations, and the project CI deliberately uses different test groups on Linux and Windows.
+
+### Windows
+
+Run the same Python test groups used by the Windows CI job, plus the local-brain regression tests:
+
+```
+.\scripts\test-windows.ps1
+```
+
+This script installs the extras required by each group, excludes live/cloud tests where CI does so, and stops on the first failure. It does not build the optional Rust extension.
+
+### Linux
+
+The CI full-suite environment installs the dependencies and filters out tests that require live services, cloud credentials, or hub downloads:
+
+```
+uv sync --extra dev --extra framework-comparison --extra server --extra inference-cloud
+uv run pytest tests/ -n auto -q --tb=short -m "not live and not cloud and not hub" --cov=ultron --cov-report=term-missing
+```
+
+### Focused tests
+
+For a focused change, run the relevant test file first. For the local Ollama desktop brain:
+
+```
+uv sync --extra dev --extra server
+uv run pytest tests/test_brain_providers.py -q
+```
+
+### Lint and formatting
+
+```
+uv run ruff check src/ tests/
+uv run ruff format --check src/ tests/
+```
+
+---
+
+## Pre-commit Hooks
+
+Install the hooks with:
+
+```
+uv run pre-commit install
+```
 
 For detailed development setup, code conventions, and project structure, see the [Development Guide](docs/development/contributing.md).
 
 ---
 
-## Claiming Issues
-
-1. Browse the [Roadmap](https://codeWithNitish01.github.io/OpenUltron/development/roadmap/) for an item that interests you
-2. Check if a [GitHub issue](https://github.com/codeWithNitish01/OpenUltron/issues) already exists for it — if not, [open one](https://github.com/codeWithNitish01/OpenUltron/issues/new/choose) describing what you'd like to work on
-3. Comment **"take"** on the issue to get auto-assigned
-4. Fork, branch, and start working
-
-If you've claimed an issue but can't finish it, please leave a comment so someone else can pick it up.
-
----
-
 ## Proposing Changes
 
-### Trivial Changes
+For non-trivial features or refactors, open an issue for discussion first. Use the appropriate issue template:
 
-For small fixes (typos, doc improvements, simple bug fixes), go ahead and open a PR directly.
-
-### Non-trivial Changes
-
-For larger changes — new features, refactors, new dependencies — **open an issue first** to discuss the approach. This saves everyone time by catching design issues early.
-
-Use the appropriate [issue template](https://github.com/codeWithNitish01/OpenUltron/issues/new/choose):
-- **Bug Report** — for bugs with reproduction steps
+- **Bug Report** — for reproducible bugs
 - **Feature Request** — for new functionality
-- **New Eval Dataset** — for contributing benchmarks
+- **New Eval Dataset** — for evaluation datasets
 
 ---
 
 ## Pull Request Process
 
-### Before Submitting
+Before submitting:
 
-1. Run the full test suite:
-   ```bash
-   uv run pytest tests/ -v
-   ```
-2. Run the linter:
-   ```bash
-   uv run ruff check src/ tests/
-   ```
-3. Run the formatter:
-   ```bash
-   uv run ruff format --check src/ tests/
-   ```
-4. Add tests for new functionality
-5. Follow the [registry pattern](docs/development/contributing.md#registry-pattern) for new components
-
-### Commit Messages
+1. Run the operating-system-appropriate tests above.
+2. Run Ruff lint and formatting checks.
+3. Add tests for new functionality.
+4. Follow the registry pattern for new components.
 
 We use [Conventional Commits](https://www.conventionalcommits.org/):
 
@@ -152,44 +162,27 @@ feat: add FAISS memory backend
 fix: handle empty tool responses in orchestrator
 docs: update engine discovery documentation
 test: add coverage for BM25 backend
-refactor: simplify agent base class helpers
 ```
 
-Keep the first line under 72 characters. Reference relevant issues (e.g., `fixes #42`).
-
-### What Makes a Good PR
-
-- **Focused** — one feature, fix, or refactor per PR
-- **Tested** — includes unit tests covering new code paths
-- **Documented** — updates docstrings and docs if adding public API
-- **Backwards compatible** — avoids breaking existing interfaces without discussion
+Keep the first line under 72 characters and reference relevant issues when applicable.
 
 ---
 
 ## Contribution Areas
 
-Ultron is built on five composable primitives. Here's where you can contribute:
-
 | Area | What to Build | Guide |
 |---|---|---|
 | **Intelligence** | Model catalog entries, routing strategies | [Dev Guide](docs/development/contributing.md) |
-| **Engines** | New inference backends (e.g., TensorRT, ONNX) | [Dev Guide](docs/development/contributing.md) |
-| **Agents** | New agent types, agent improvements | [Dev Guide](docs/development/contributing.md) |
-| **Tools** | New tools (browser, API clients, etc.) | [Dev Guide](docs/development/contributing.md) |
-| **Learning** | Router policies, reward functions, training | [Dev Guide](docs/development/contributing.md) |
-| **Evals** | New datasets, scorers, benchmark configs | [Dev Guide](docs/development/contributing.md) |
-| **Channels** | Chat platform integrations | [Dev Guide](docs/development/contributing.md) |
-| **Rust Port** | PyO3 bindings, crate parity with Python | See `rust/` directory |
+| **Engines** | New inference backends | [Dev Guide](docs/development/contributing.md) |
+| **Agents** | New agent types and improvements | [Dev Guide](docs/development/contributing.md) |
+| **Tools** | Browser and API integrations | [Dev Guide](docs/development/contributing.md) |
+| **Learning** | Router policies and reward functions | [Dev Guide](docs/development/contributing.md) |
+| **Evals** | Datasets, scorers, benchmarks | [Dev Guide](docs/development/contributing.md) |
+| **Channels** | Telegram, Discord, Slack, and others | [Dev Guide](docs/development/contributing.md) |
+| **Rust Port** | PyO3 bindings and crate parity | See rust/ |
 
 ---
 
 ## Code of Conduct
 
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating, you agree to uphold this code.
-
----
-
-## Questions?
-
-- Open a [Discussion](https://github.com/codeWithNitish01/OpenUltron/discussions) for questions and help
-- Check the [documentation](https://codeWithNitish01.github.io/OpenUltron/) for guides and API reference
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating, you agree to uphold it.
