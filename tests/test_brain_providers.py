@@ -44,6 +44,7 @@ def test_desktop_local_brain_uses_native_ollama_with_fast_settings(monkeypatch):
 
     monkeypatch.setenv("ULTRON_LOCAL_BRAIN", "1")
     monkeypatch.setenv("OMNIROUTE_LOCAL_FALLBACK", "qwen3:4b")
+    monkeypatch.setattr(b, "LOCAL_MODEL", "qwen3:4b")
     monkeypatch.setenv("ULTRON_NUM_CTX", "4096")
     monkeypatch.delenv("ULTRON_PROVIDER", raising=False)
     seen = {}
