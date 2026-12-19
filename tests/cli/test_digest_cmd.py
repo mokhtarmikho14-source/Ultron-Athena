@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 import textwrap
 from contextlib import closing
 from datetime import datetime, timezone
@@ -227,8 +228,7 @@ def test_digest_process_does_not_exit_before_playback_finishes(tmp_path):
         import sys
         import time
         root = Path(sys.argv[1])
-        home = root / "home"
-        home.mkdir()
+        home = Path(sys.argv[2])
         (home / "config.toml").write_text("[analytics]\\nenabled = false\\n")
         audio = root / "digest.wav"
         audio.write_bytes(b"test audio")
@@ -254,17 +254,22 @@ def test_digest_process_does_not_exit_before_playback_finishes(tmp_path):
     """)
     root = Path(__file__).resolve().parents[2]
     env = os.environ.copy()
-    env["OPENJARVIS_HOME"] = str(tmp_path / "home")
     env["PYTHONPATH"] = str(root / "src")
     env["PYTHONIOENCODING"] = "utf-8"
-    result = subprocess.run(
-        [sys.executable, "-c", script, str(tmp_path)],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=30,
-    )
+    # Runtime state must live outside the source checkout. tmp_path may be
+    # repository-local when pytest uses a local basetemp on Windows.
+    with tempfile.TemporaryDirectory(
+        prefix="ultron-openjarvis-test-", dir=Path.home()
+    ) as home:
+        env["OPENJARVIS_HOME"] = home
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(tmp_path), home],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "playback-finished").read_text() == "finished"
