@@ -45,7 +45,7 @@ def test_desktop_local_brain_uses_native_ollama_with_fast_settings(monkeypatch):
     monkeypatch.setenv("ULTRON_LOCAL_BRAIN", "1")
     monkeypatch.setenv("OMNIROUTE_LOCAL_FALLBACK", "qwen3:4b")
     monkeypatch.setattr(b, "LOCAL_MODEL", "qwen3:4b")
-    monkeypatch.setenv("ULTRON_NUM_CTX", "4096")
+    monkeypatch.setenv("ULTRON_NUM_CTX", "8192")
     monkeypatch.delenv("ULTRON_PROVIDER", raising=False)
     seen = {}
 
@@ -94,7 +94,7 @@ def test_desktop_local_brain_uses_native_ollama_with_fast_settings(monkeypatch):
     assert seen["url"] == f"{b.LOCAL_URL}/api/chat"
     assert seen["body"]["model"] == "qwen3:4b"
     assert seen["body"]["think"] is False
-    assert seen["body"]["options"]["num_ctx"] == 4096
+    assert seen["body"]["options"]["num_ctx"] == 8192
     assert not any(
         tool["function"]["name"].startswith("browser_")
         for tool in seen["body"]["tools"]
